@@ -32,7 +32,7 @@ nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-t
 nav button{flex:1;border:0;border-radius:0;padding:15px 4px;color:#65736d}
 nav button.on{color:#1f5c4a;font-weight:700;box-shadow:inset 0 3px #1f5c4a}
 .tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
-.tabs button{flex:1;min-width:60px}
+.tabs button{flex:1;min-width:104px;padding:11px 6px;font-size:14px}
 .tabs button.on{background:#1f5c4a;color:#fff}
 .levels{display:flex;gap:6px;margin-top:8px}
 .levels button{flex:1;padding:10px 3px;font-size:13px;line-height:1.2;min-height:52px;border-color:#c5d0cb;color:#333}
@@ -51,10 +51,12 @@ summary{padding:11px 0;font-weight:600;cursor:pointer}
 .bulk{position:fixed;left:0;right:0;bottom:calc(52px + env(safe-area-inset-bottom));background:#fff;border-top:3px solid #1f5c4a;padding:10px 12px;box-shadow:0 -4px 12px #0002}
 .bulk>div{max-width:576px;margin:0 auto}
 .card.sel{outline:3px solid #1f5c4a}
+.saved{display:flex;justify-content:space-between;align-items:center;color:#1f7a34;font-weight:700;font-size:14px}
+.saved .link{color:#8a2020;font-weight:400}
 </style>
 </head>
 <body>
-<header><h1 id="title">Evaluación SdA</h1><small id="sub"></small></header>
+<header><h1 id="title">Evaluación SdA <small>v5</small></h1><small id="sub"></small></header>
 <main id="app"></main>
 <nav>
   <button data-view="home">Evaluar</button>
@@ -168,16 +170,18 @@ function evaluate(){
     if(!r.nivel&&!r.obs) S.records.splice(S.records.indexOf(r),1);
   };
   const all=picked.size===g.alumnos.length;
-  app.innerHTML=`<div class="tabs">${inds.map((i,k)=>`<button class="${k===tab?'on':''}" data-t="${k}">${esc(i.id)}</button>`).join('')}</div>
-    <div class="card"><b>${esc(ind.id)}</b> ${esc(ind.texto)}<div class="muted">Cr. ${esc(ind.cr)} · ${esc(ind.instr)} · ${done}/${g.alumnos.length} evaluados</div>
+  app.innerHTML=`<div class="tabs">${inds.map((i,k)=>`<button class="${k===tab?'on':''}" data-t="${k}">CE ${esc(i.cr)} · ${esc(i.id)}</button>`).join('')}</div>
+    <div class="card"><b>CE ${esc(ind.cr)} · ${esc(ind.id)}</b> ${esc(ind.texto)}<div class="muted">${esc(ind.instr)} · ${done}/${g.alumnos.length} evaluados</div>
     <button class="wide" id="all">${all?'Quitar selección':'Seleccionar toda la clase'}</button></div>
     ${g.alumnos.map((a,k)=>{const r=find(a);return `<div class="card ${picked.has(a)?'sel':''}">
       <label class="who"><input type="checkbox" data-p="${k}" ${picked.has(a)?'checked':''}>${esc(a)}</label>
       <div class="levels">${C().niveles.map((l,j)=>
       `<button data-a="${k}" data-l="${j+1}" class="${r?.nivel===j+1?'on':''}" style="${r?.nivel===j+1?'background:'+color(j,n):''}" aria-pressed="${r?.nivel===j+1}">${esc(l)}</button>`).join('')}</div>
+      ${r?.nivel?`<div class="saved"><span>✓ Guardado</span><button class="link" data-x="${k}">Quitar nivel</button></div>`:''}
       ${r?.obs?`<div class="note">📝 ${esc(r.obs)}</div>`:''}
       <button class="link" data-o="${k}">${r?.obs?'Editar observación':'Añadir observación'}</button></div>`}).join('')}
-    ${picked.size?`<div style="height:170px"></div><div class="bulk"><div><b>${picked.size} seleccionados</b> · aplicar a todos:
+    ${picked.size===1&&g.alumnos.length>1?`<p class="muted">Marca otra casilla para poner el mismo nivel a varios a la vez.</p>`:''}
+    ${picked.size>1?`<div style="height:170px"></div><div class="bulk"><div><b>${picked.size} seleccionados</b> · aplicar a todos:
       <div class="levels">${C().niveles.map((l,j)=>`<button data-b="${j+1}" class="on" style="background:${color(j,n)}">${esc(l)}</button>`).join('')}</div>
       <button class="link" id="bobs">Añadir observación a los seleccionados</button></div></div>`:''}`;
   const redraw=()=>{save();render()};
@@ -186,13 +190,14 @@ function evaluate(){
   app.querySelectorAll('[data-p]').forEach(x=>x.onchange=()=>{const a=g.alumnos[+x.dataset.p];x.checked?picked.add(a):picked.delete(a);render()});
   app.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{
     const a=g.alumnos[+b.dataset.a], nivel=+b.dataset.l;
-    set(a,{nivel:find(a)?.nivel===nivel?0:nivel});redraw()});   // volver a tocar = desmarcar
+    set(a,{nivel:find(a)?.nivel===nivel?0:nivel});picked.delete(a);redraw()});   // volver a tocar = desmarcar
+  app.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{set(g.alumnos[+b.dataset.x],{nivel:0});redraw()});
   app.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{
     picked.forEach(a=>set(a,{nivel:+b.dataset.b}));picked.clear();redraw()});
   app.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{
     const a=g.alumnos[+b.dataset.o], t=prompt('Observación sobre '+a,find(a)?.obs||'');
     if(t===null) return; set(a,{obs:t.trim()});redraw()});
-  if(picked.size) $('#bobs').onclick=()=>{
+  if(picked.size>1) $('#bobs').onclick=()=>{
     const t=(prompt('Observación para '+picked.size+' alumnos (se suma a la que ya tengan)')||'').trim();
     if(!t) return; picked.forEach(a=>{const old=find(a)?.obs;set(a,{obs:old?old+' | '+t:t})});redraw()};
 }
