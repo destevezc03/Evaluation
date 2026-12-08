@@ -51,12 +51,12 @@ summary{padding:11px 0;font-weight:600;cursor:pointer}
 .bulk{position:fixed;left:0;right:0;bottom:calc(52px + env(safe-area-inset-bottom));background:#fff;border-top:3px solid #1f5c4a;padding:10px 12px;box-shadow:0 -4px 12px #0002}
 .bulk>div{max-width:576px;margin:0 auto}
 .card.sel{outline:3px solid #1f5c4a}
-.saved{display:flex;justify-content:space-between;align-items:center;color:#1f7a34;font-weight:700;font-size:14px}
-.saved .link{color:#8a2020;font-weight:400}
+.saved{display:flex;gap:8px;justify-content:space-between;align-items:center;color:#1f7a34;font-weight:700;font-size:14px;margin-top:6px;border-top:1px solid #eef1f0}
+.saved .link{flex:0 0 auto;color:#8a2020;font-weight:400}
 </style>
 </head>
 <body>
-<header><h1 id="title">Evaluación SdA <small>v5</small></h1><small id="sub"></small></header>
+<header><h1 id="title">Evaluación SdA <small>v7</small></h1><small id="sub"></small></header>
 <main id="app"></main>
 <nav>
   <button data-view="home">Evaluar</button>
@@ -98,7 +98,7 @@ if(S.cat!==3){
   L.sort((a,b)=>a.cr.localeCompare(b.cr,'es',{numeric:true})||a.id.localeCompare(b.id,'es',{numeric:true}));
   S.cat=3;
 }
-let view='home', tab=0, picked=new Set(), openCr=new Set();
+let view='home', tab=0, picked=new Set(), openCr=new Set(), bulkObs='';
 function save(){
   try{localStorage.setItem(KEY,JSON.stringify(S))}
   catch(e){alert('No se ha podido guardar en este móvil. Exporta tus registros ahora.')}
@@ -155,51 +155,57 @@ function home(){
   $('#go').onclick=()=>{
     if(!group().alumnos.length) return alert('Este grupo no tiene alumnado. Añádelo en Configurar.');
     if(!chosen().length) return alert('Marca al menos un indicador.');
-    tab=0;picked.clear();view='eval';render();scrollTo(0,0)};
+    tab=0;picked.clear();bulkObs='';view='eval';render();scrollTo(0,0)};
 }
 
 function evaluate(){
   const inds=chosen(), ind=inds[tab], g=group(), n=C().niveles.length;
-  const find=a=>S.records.find(r=>r.dev===S.dev&&r.grupo===g.nombre&&r.clase===S.sel.clase&&r.alumno===a&&r.ind===ind.id);
-  const done=g.alumnos.filter(a=>find(a)?.nivel).length;
-  // cambia nivel u observación; si el registro se queda vacío, se elimina
-  const set=(a,changes)=>{
-    let r=find(a);
-    if(!r){r={dev:S.dev,grupo:g.nombre,clase:S.sel.clase,alumno:a,ind:ind.id,nivel:0,obs:''};S.records.push(r)}
-    Object.assign(r,changes,{ts:Date.now()});
-    if(!r.nivel&&!r.obs) S.records.splice(S.records.indexOf(r),1);
+  S.draft=S.draft||{};
+  const key=a=>JSON.stringify([g.nombre,S.sel.clase,ind.id,a]);
+  const mine=a=>S.records.filter(r=>r.dev===S.dev&&r.grupo===g.nombre&&r.clase===S.sel.clase&&r.alumno===a&&r.ind===ind.id);
+  const sda=a=>S.records.filter(r=>r.grupo===g.nombre&&r.alumno===a&&r.ind===ind.id).sort((x,y)=>x.clase-y.clase||x.ts-y.ts);
+  const nom=r=>C().niveles[r.nivel-1]||'solo observación';
+  // cada "Aceptar" crea un registro nuevo; nunca sustituye al anterior
+  const add=(a,nivel,obs)=>S.records.push({dev:S.dev,grupo:g.nombre,clase:S.sel.clase,alumno:a,ind:ind.id,nivel,obs,ts:Date.now()});
+  const setDraft=(a,changes)=>{
+    const d=Object.assign({nivel:0,obs:''},S.draft[key(a)],changes);
+    if(d.nivel||d.obs) S.draft[key(a)]=d; else delete S.draft[key(a)];
   };
+  const done=g.alumnos.filter(a=>mine(a).some(r=>r.nivel)).length;
   const all=picked.size===g.alumnos.length;
   app.innerHTML=`<div class="tabs">${inds.map((i,k)=>`<button class="${k===tab?'on':''}" data-t="${k}">CE ${esc(i.cr)} · ${esc(i.id)}</button>`).join('')}</div>
     <div class="card"><b>CE ${esc(ind.cr)} · ${esc(ind.id)}</b> ${esc(ind.texto)}<div class="muted">${esc(ind.instr)} · ${done}/${g.alumnos.length} evaluados</div>
+    <div class="muted">Registros: total SdA (esta clase): último</div>
     <button class="wide" id="all">${all?'Quitar selección':'Seleccionar toda la clase'}</button></div>
-    ${g.alumnos.map((a,k)=>{const r=find(a);return `<div class="card ${picked.has(a)?'sel':''}">
+    ${g.alumnos.map((a,k)=>{const d=S.draft[key(a)], list=sda(a), hoy=list.filter(r=>r.clase===S.sel.clase).length, last=list[list.length-1];return `<div class="card ${picked.has(a)?'sel':''}">
       <label class="who"><input type="checkbox" data-p="${k}" ${picked.has(a)?'checked':''}>${esc(a)}</label>
       <div class="levels">${C().niveles.map((l,j)=>
-      `<button data-a="${k}" data-l="${j+1}" class="${r?.nivel===j+1?'on':''}" style="${r?.nivel===j+1?'background:'+color(j,n):''}" aria-pressed="${r?.nivel===j+1}">${esc(l)}</button>`).join('')}</div>
-      ${r?.nivel?`<div class="saved"><span>✓ Guardado</span><button class="link" data-x="${k}">Quitar nivel</button></div>`:''}
-      ${r?.obs?`<div class="note">📝 ${esc(r.obs)}</div>`:''}
-      <button class="link" data-o="${k}">${r?.obs?'Editar observación':'Añadir observación'}</button></div>`}).join('')}
-    ${picked.size===1&&g.alumnos.length>1?`<p class="muted">Marca otra casilla para poner el mismo nivel a varios a la vez.</p>`:''}
-    ${picked.size>1?`<div style="height:170px"></div><div class="bulk"><div><b>${picked.size} seleccionados</b> · aplicar a todos:
+      `<button data-a="${k}" data-l="${j+1}" class="${d?.nivel===j+1?'on':''}" style="${d?.nivel===j+1?'background:'+color(j,n):''}" aria-pressed="${d?.nivel===j+1}">${esc(l)}</button>`).join('')}</div>
+      ${d?.obs?`<div class="note">📝 ${esc(d.obs)}</div>`:''}
+      <button class="link" data-o="${k}">${d?.obs?'Editar observación':'Añadir observación'}</button>
+      ${d?`<button class="main" data-ok="${k}">Aceptar</button>`:''}
+      ${last?`<div class="saved"><span>✓ ${list.length} (${hoy}): ${esc(nom(last))}</span>${mine(a).length?`<button class="link" data-x="${k}">Borrar último</button>`:''}</div>`:''}
+      </div>`}).join('')}
+    ${picked.size>1?`<div style="height:190px"></div><div class="bulk"><div><b>${picked.size} seleccionados</b> · registrar a todos:
       <div class="levels">${C().niveles.map((l,j)=>`<button data-b="${j+1}" class="on" style="background:${color(j,n)}">${esc(l)}</button>`).join('')}</div>
-      <button class="link" id="bobs">Añadir observación a los seleccionados</button></div></div>`:''}`;
+      <button class="link" id="bobs">${bulkObs?'📝 '+esc(bulkObs):'Añadir observación a los seleccionados'}</button></div></div>`
+      :picked.size===1&&g.alumnos.length>1?'<p class="muted">Marca otra casilla para registrar el mismo nivel a varios a la vez.</p>':''}`;
   const redraw=()=>{save();render()};
-  app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=+b.dataset.t;picked.clear();render();scrollTo(0,0)});
+  const each=(sel,fn)=>app.querySelectorAll(sel).forEach(el=>el.onclick=()=>fn(el,g.alumnos[+(el.dataset.a??el.dataset.o??el.dataset.ok??el.dataset.x)]));
+  each('[data-t]',b=>{tab=+b.dataset.t;picked.clear();bulkObs='';render();scrollTo(0,0)});
   $('#all').onclick=()=>{picked=new Set(all?[]:g.alumnos);render()};
   app.querySelectorAll('[data-p]').forEach(x=>x.onchange=()=>{const a=g.alumnos[+x.dataset.p];x.checked?picked.add(a):picked.delete(a);render()});
-  app.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{
-    const a=g.alumnos[+b.dataset.a], nivel=+b.dataset.l;
-    set(a,{nivel:find(a)?.nivel===nivel?0:nivel});picked.delete(a);redraw()});   // volver a tocar = desmarcar
-  app.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{set(g.alumnos[+b.dataset.x],{nivel:0});redraw()});
-  app.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{
-    picked.forEach(a=>set(a,{nivel:+b.dataset.b}));picked.clear();redraw()});
-  app.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{
-    const a=g.alumnos[+b.dataset.o], t=prompt('Observación sobre '+a,find(a)?.obs||'');
-    if(t===null) return; set(a,{obs:t.trim()});redraw()});
-  if(picked.size>1) $('#bobs').onclick=()=>{
-    const t=(prompt('Observación para '+picked.size+' alumnos (se suma a la que ya tengan)')||'').trim();
-    if(!t) return; picked.forEach(a=>{const old=find(a)?.obs;set(a,{obs:old?old+' | '+t:t})});redraw()};
+  each('[data-a]',(b,a)=>{const l=+b.dataset.l;setDraft(a,{nivel:S.draft[key(a)]?.nivel===l?0:l});picked.delete(a);redraw()});
+  each('[data-o]',(b,a)=>{const t=prompt('Observación sobre '+a,S.draft[key(a)]?.obs||'');
+    if(t===null) return; setDraft(a,{obs:t.trim()});redraw()});
+  each('[data-ok]',(b,a)=>{const d=S.draft[key(a)];add(a,d.nivel,d.obs);delete S.draft[key(a)];redraw()});
+  each('[data-x]',(b,a)=>{if(!confirm(`¿Borrar el último registro de ${a} en esta clase (${nom(mine(a).slice(-1)[0])})?`)) return;
+    S.records.splice(S.records.indexOf(mine(a).pop()),1);redraw()});
+  each('[data-b]',b=>{const l=+b.dataset.b;
+    if(!confirm(`¿Registrar "${C().niveles[l-1]}" a ${picked.size} alumnos?`)) return;
+    picked.forEach(a=>add(a,l,bulkObs));picked.clear();bulkObs='';redraw()});
+  if(picked.size>1) $('#bobs').onclick=()=>{const t=prompt('Observación común (se guarda al pulsar un nivel)',bulkObs);
+    if(t!==null){bulkObs=t.trim();render()}};
 }
 
 function setup(){
@@ -246,7 +252,7 @@ function setup(){
     C().indicadores.push({id,cr:$('#icr').value.trim(),texto,instr:$('#iin').value.trim()});save();render()};
   $('#niv').onchange=e=>{const l=e.target.value.split('\n').map(x=>x.trim()).filter(Boolean);
     if(l.length<2){alert('Hacen falta al menos dos niveles.');return render()}
-    C().niveles=l;save()};
+    C().niveles=l;S.draft={};save()};
 }
 
 function data(){
@@ -276,7 +282,7 @@ function data(){
   $('#file').onchange=async e=>{const f=e.target.files[0];if(f) importText(await f.text());e.target.value=''};
   $('#wipe').onclick=()=>{
     if(!confirm('Se borrarán TODAS las evaluaciones de este móvil. ¿Seguro?')) return;
-    S.records=[];S.imported={};save();render()};
+    S.records=[];S.imported={};S.draft={};save();render()};
 }
 
 function importText(text){
@@ -316,6 +322,8 @@ async function send(kind,obj){
 }
 function exportExcel(){
   if(!S.records.length) return alert('Todavía no hay valoraciones.');
+  const pend=Object.keys(S.draft||{}).length;
+  if(pend&&!confirm(`Hay ${pend} valoraciones marcadas sin "Aceptar" que no saldrán en el Excel. ¿Descargar igualmente?`)) return;
   download(buildWorkbook(S.config,S.records),`evaluacion_${stamp()}.xlsx`);
 }
 
