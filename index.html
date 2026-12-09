@@ -56,10 +56,13 @@ summary{padding:11px 0;font-weight:600;cursor:pointer}
 .az{position:fixed;right:0;top:calc(96px + env(safe-area-inset-top));bottom:calc(60px + env(safe-area-inset-bottom));width:30px;display:flex;flex-direction:column;justify-content:space-around;align-items:center;background:#ffffffd9;border-radius:12px 0 0 12px;box-shadow:-1px 0 4px #0002;z-index:1;touch-action:none;user-select:none}
 .az span{font-size:12px;font-weight:700;color:#1f5c4a;padding:1px 6px}
 .az .on{background:#1f5c4a;color:#fff;border-radius:6px}
+.roles{display:flex;gap:6px;align-items:center;margin-top:8px;font-size:14px;color:#51615a}
+.roles button{padding:6px 12px;font-size:14px;border-radius:16px}
+.roles button.on{background:#1f5c4a;color:#fff}
 </style>
 </head>
 <body>
-<header><h1 id="title">Evaluación SdA <small>v10</small></h1><small id="sub"></small></header>
+<header><h1 id="title">Evaluación SdA <small>v12</small></h1><small id="sub"></small></header>
 <main id="app"></main>
 <nav>
   <button data-view="home">Evaluar</button>
@@ -74,7 +77,7 @@ const CATALOGO=[
   {id:'I1',cr:'2.1',texto:'Introduce mejoras en sus actuaciones motrices a partir de la autoevaluación y coevaluación.',instr:'Por definir'},
   {id:'I2',cr:'2.3',texto:'Ajusta su postura, equilibrio y orientación corporal a las demandas de las diferentes situaciones motrices.',instr:'Observación'},
   {id:'I3',cr:'2.3',texto:'Coordina sus desplazamientos con los de su compañero, adaptándose a diferentes ritmos y formas de desplazamiento.',instr:'Observación'},
-  {id:'I4',cr:'3.3',texto:'Desempeña las funciones y responsabilidades correspondientes a los diferentes roles asignados durante las situaciones motrices.',instr:'Observación y Oral'},
+  {id:'I4',cr:'3.3',texto:'Desempeña las funciones y responsabilidades correspondientes a los diferentes roles asignados durante las situaciones motrices.',instr:'Observación y Oral',roles:['Guía','Discapacidad']},
   {id:'I5',cr:'3.3',texto:'Acuerda y aplica estrategias de comunicación y cooperación que facilitan la resolución de las situaciones motrices.',instr:'Escrito'},
   {id:'I6',cr:'3.4',texto:'Escucha las propuestas de sus compañeros/pareja y utiliza el diálogo para alcanzar un acuerdo ante los problemas en las actividades.',instr:'Por definir'},
   {id:'I7',cr:'3.4',texto:'Propone y aplica adaptaciones que facilitan la participación de las personas con discapacidades.',instr:'Por definir'},
@@ -83,7 +86,7 @@ const CATALOGO=[
   {id:'I10',cr:'4.2',texto:'Identifica estereotipos de género o de capacidad asociados a las modalidades trabajadas y argumenta por qué no se sostienen.',instr:'Por definir'}
 ];
 const DEFAULTS={
-  cat:3,
+  cat:5,
   dev:uid(),
   config:{numClases:24,
     niveles:['No conseguido todavía','En proceso','Conseguido'],
@@ -95,13 +98,20 @@ let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S) S=DEFAULTS;
 // Añade los indicadores nuevos a una app que ya tenía datos guardados
-if(S.cat!==3){
+const fixRoles=c=>c.indicadores.forEach(i=>{if(i.id==='I4'&&i.roles===undefined) i.roles=['Guía','Discapacidad']});
+// Renombra el rol «Ayuda» (primera versión) a «Guía»
+const renombra=x=>x==='Ayuda'?'Guía':x;
+const fixAyuda=()=>{S.config.indicadores.forEach(i=>{if(i.roles) i.roles=i.roles.map(renombra)});
+  S.records.forEach(r=>{if(r.rol) r.rol=renombra(r.rol)});
+  Object.keys(S.rolDef||{}).forEach(k=>S.rolDef[k]=renombra(S.rolDef[k]))};
+if(S.cat!==5){
   const L=S.config.indicadores;
   CATALOGO.forEach(x=>{if(!L.some(i=>i.id===x.id)) L.push({...x})});
   L.sort((a,b)=>a.cr.localeCompare(b.cr,'es',{numeric:true})||a.id.localeCompare(b.id,'es',{numeric:true}));
-  S.cat=3;
+  fixRoles(S.config);fixAyuda();
+  S.cat=5;
 }
-let view='home', tab=0, picked=new Set(), openCr=new Set(), bulkObs='';
+let view='home', tab=0, picked=new Set(), openCr=new Set(), bulkObs='', bulkRol='';
 function save(){
   try{localStorage.setItem(KEY,JSON.stringify(S))}
   catch(e){alert('No se ha podido guardar en este móvil. Exporta tus registros ahora.')}
@@ -158,18 +168,19 @@ function home(){
   $('#go').onclick=()=>{
     if(!group().alumnos.length) return alert('Este grupo no tiene alumnado. Añádelo en Configurar.');
     if(!chosen().length) return alert('Marca al menos un indicador.');
-    tab=0;picked.clear();bulkObs='';view='eval';render();scrollTo(0,0)};
+    tab=0;picked.clear();bulkObs='';bulkRol='';view='eval';render();scrollTo(0,0)};
 }
 
 function evaluate(){
   const inds=chosen(), ind=inds[tab], g=group(), n=C().niveles.length;
-  S.draft=S.draft||{};
+  S.draft=S.draft||{};S.rolDef=S.rolDef||{};
+  const roles=ind.roles||[];
   const key=a=>JSON.stringify([g.nombre,S.sel.clase,ind.id,a]);
   const mine=a=>S.records.filter(r=>r.dev===S.dev&&r.grupo===g.nombre&&r.clase===S.sel.clase&&r.alumno===a&&r.ind===ind.id);
   const sda=a=>S.records.filter(r=>r.grupo===g.nombre&&r.alumno===a&&r.ind===ind.id).sort((x,y)=>x.clase-y.clase||x.ts-y.ts);
   const nom=r=>C().niveles[r.nivel-1]||'solo observación';
   // cada "Aceptar" crea un registro nuevo; nunca sustituye al anterior
-  const add=(a,nivel,obs)=>S.records.push({dev:S.dev,grupo:g.nombre,clase:S.sel.clase,alumno:a,ind:ind.id,nivel,obs,ts:Date.now()});
+  const add=(a,nivel,obs,rol)=>S.records.push({dev:S.dev,grupo:g.nombre,clase:S.sel.clase,alumno:a,ind:ind.id,nivel,obs,rol:rol||'',ts:Date.now()});
   const setDraft=(a,changes)=>{
     const d=Object.assign({nivel:0,obs:''},S.draft[key(a)],changes);
     if(d.nivel||d.obs) S.draft[key(a)]=d; else delete S.draft[key(a)];
@@ -186,14 +197,16 @@ function evaluate(){
     <button class="wide" id="all">${all?'Quitar selección':'Seleccionar toda la clase'}</button></div>
     ${order.map(k=>{const a=g.alumnos[k];const L=first(a), anchor=seen.has(L)?'':(seen.add(L),` id="L-${L}"`);const d=S.draft[key(a)], list=sda(a), hoy=list.filter(r=>r.clase===S.sel.clase).length, last=list[list.length-1];return `<div class="card ${picked.has(a)?'sel':''}"${anchor}>
       <label class="who"><input type="checkbox" data-p="${k}" ${picked.has(a)?'checked':''}>${esc(a)}</label>
+      ${roles.length?`<div class="roles"><span>Rol:</span>${roles.map((r,j)=>`<button data-r="${k}" data-rv="${j}" class="${S.rolDef[key(a)]===r?'on':''}">${esc(r)}</button>`).join('')}</div>`:''}
       <div class="levels">${C().niveles.map((l,j)=>
       `<button data-a="${k}" data-l="${j+1}" class="${d?.nivel===j+1?'on':''}" style="${d?.nivel===j+1?'background:'+color(j,n):''}" aria-pressed="${d?.nivel===j+1}">${esc(l)}</button>`).join('')}</div>
       ${d?.obs?`<div class="note">📝 ${esc(d.obs)}</div>`:''}
       <button class="link" data-o="${k}">${d?.obs?'Editar observación':'Añadir observación'}</button>
       ${d?`<button class="main" data-ok="${k}">Aceptar</button>`:''}
-      ${last?`<div class="saved"><span>✓ ${list.length} (${hoy}): ${esc(nom(last))}</span>${mine(a).length?`<button class="link" data-x="${k}">Borrar último</button>`:''}</div>`:''}
+      ${last?`<div class="saved"><span>✓ ${list.length} (${hoy}): ${esc(nom(last))}${last.rol?' · '+esc(last.rol):''}</span>${mine(a).length?`<button class="link" data-x="${k}">Borrar último</button>`:''}</div>`:''}
       </div>`}).join('')}
-    ${picked.size>1?`<div style="height:190px"></div><div class="bulk"><div><b>${picked.size} seleccionados</b> · registrar a todos:
+    ${picked.size>1?`<div style="height:${roles.length?240:190}px"></div><div class="bulk"><div><b>${picked.size} seleccionados</b> · registrar a todos:
+      ${roles.length?`<div class="roles"><span>Rol:</span>${roles.map((r,j)=>`<button data-br="${j}" class="${bulkRol===r?'on':''}">${esc(r)}</button>`).join('')}</div>`:''}
       <div class="levels">${C().niveles.map((l,j)=>`<button data-b="${j+1}" class="on" style="background:${color(j,n)}">${esc(l)}</button>`).join('')}</div>
       <button class="link" id="bobs">${bulkObs?'📝 '+esc(bulkObs):'Añadir observación a los seleccionados'}</button></div></div>`
       :''}
@@ -210,19 +223,24 @@ function evaluate(){
     az.addEventListener('click',jump);
   }
   const redraw=()=>{save();render()};
-  const each=(sel,fn)=>app.querySelectorAll(sel).forEach(el=>el.onclick=()=>fn(el,g.alumnos[+(el.dataset.a??el.dataset.o??el.dataset.ok??el.dataset.x)]));
-  each('[data-t]',b=>{tab=+b.dataset.t;picked.clear();bulkObs='';render();scrollTo(0,0)});
+  const each=(sel,fn)=>app.querySelectorAll(sel).forEach(el=>el.onclick=()=>fn(el,g.alumnos[+(el.dataset.a??el.dataset.o??el.dataset.ok??el.dataset.x??el.dataset.r)]));
+  each('[data-t]',b=>{tab=+b.dataset.t;picked.clear();bulkObs='';bulkRol='';render();scrollTo(0,0)});
   $('#all').onclick=()=>{picked=new Set(all?[]:g.alumnos);render()};
   app.querySelectorAll('[data-p]').forEach(x=>x.onchange=()=>{const a=g.alumnos[+x.dataset.p];x.checked?picked.add(a):picked.delete(a);render()});
   each('[data-a]',(b,a)=>{const l=+b.dataset.l;setDraft(a,{nivel:S.draft[key(a)]?.nivel===l?0:l});picked.delete(a);redraw()});
   each('[data-o]',(b,a)=>{const t=prompt('Observación sobre '+a,S.draft[key(a)]?.obs||'');
     if(t===null) return; setDraft(a,{obs:t.trim()});redraw()});
-  each('[data-ok]',(b,a)=>{const d=S.draft[key(a)];add(a,d.nivel,d.obs);delete S.draft[key(a)];redraw()});
+  each('[data-r]',(b,a)=>{const r=roles[+b.dataset.rv];S.rolDef[key(a)]=S.rolDef[key(a)]===r?'':r;redraw()});
+  app.querySelectorAll('[data-br]').forEach(b=>b.onclick=()=>{const r=roles[+b.dataset.br];bulkRol=bulkRol===r?'':r;render()});
+  each('[data-ok]',(b,a)=>{const d=S.draft[key(a)];
+    if(roles.length&&!S.rolDef[key(a)]) return alert('Elige primero el rol ('+roles.join(' / ')+').');
+    add(a,d.nivel,d.obs,S.rolDef[key(a)]);delete S.draft[key(a)];redraw()});
   each('[data-x]',(b,a)=>{if(!confirm(`¿Borrar el último registro de ${a} en esta clase (${nom(mine(a).slice(-1)[0])})?`)) return;
     S.records.splice(S.records.indexOf(mine(a).pop()),1);redraw()});
   each('[data-b]',b=>{const l=+b.dataset.b;
-    if(!confirm(`¿Registrar "${C().niveles[l-1]}" a ${picked.size} alumnos?`)) return;
-    picked.forEach(a=>add(a,l,bulkObs));picked.clear();bulkObs='';redraw()});
+    if(roles.length&&!bulkRol) return alert('Elige primero el rol ('+roles.join(' / ')+').');
+    if(!confirm(`¿Registrar "${C().niveles[l-1]}"${bulkRol?' como '+bulkRol:''} a ${picked.size} alumnos?`)) return;
+    picked.forEach(a=>add(a,l,bulkObs,bulkRol));picked.clear();bulkObs='';bulkRol='';redraw()});
   if(picked.size>1) $('#bobs').onclick=()=>{const t=prompt('Observación común (se guarda al pulsar un nivel)',bulkObs);
     if(t!==null){bulkObs=t.trim();render()}};
 }
@@ -237,7 +255,7 @@ function setup(){
   <div class="card"><h2>Número de clases de la SdA</h2>
     <input id="num" type="number" min="1" max="200" value="${C().numClases}" aria-label="Número de clases"></div>
   <div class="card"><h2>Indicadores</h2>
-    <ul>${C().indicadores.map((i,k)=>`<li><span><b>${esc(i.id)}</b> ${esc(i.texto)}</span><button data-di="${k}">Quitar</button></li>`).join('')}</ul>
+    <ul>${C().indicadores.map((i,k)=>`<li><span><b>${esc(i.id)}</b> ${esc(i.texto)}${i.roles&&i.roles.length?`<br><small class="muted">Roles: ${esc(i.roles.join(', '))}</small>`:''}</span><button data-ro="${k}">Roles</button><button data-di="${k}">Quitar</button></li>`).join('')}</ul>
     <label>Nuevo indicador (con el mismo número de criterio se agrupan)</label>
     <div class="row"><input id="iid" placeholder="Código (I6)"><input id="icr" placeholder="Criterio (2.3)"></div>
     <label for="itx">Descripción</label><textarea id="itx"></textarea>
@@ -259,6 +277,9 @@ function setup(){
   app.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
     if(!confirm('¿Quitar de la lista? Sus valoraciones ya guardadas seguirán saliendo en el Excel.')) return;
     g.alumnos.splice(+b.dataset.del,1);save();render()});
+  app.querySelectorAll('[data-ro]').forEach(b=>b.onclick=()=>{const i=C().indicadores[+b.dataset.ro];
+    const t=prompt('Roles de '+i.id+', separados por comas (vacío = sin roles)',(i.roles||[]).join(', '));
+    if(t===null) return; i.roles=t.split(',').map(x=>x.trim()).filter(Boolean);save();render()});
   app.querySelectorAll('[data-di]').forEach(b=>b.onclick=()=>{
     const i=C().indicadores[+b.dataset.di];
     if(S.records.some(r=>r.ind===i.id)) return alert('No se puede quitar: ya tiene valoraciones.');
@@ -313,12 +334,13 @@ function importText(text){
     if(!c||!Array.isArray(c.grupos)||!c.grupos.length||!Array.isArray(c.indicadores)||!Array.isArray(c.niveles)) return alert('Configuración dañada.');
     if(S.records.length&&JSON.stringify(c.niveles)!==JSON.stringify(C().niveles)) return alert('Los niveles no coinciden con los de las valoraciones guardadas.');
     if(!confirm('Se sustituirá la configuración de este móvil. ¿Continuar?')) return;
-    S.config=c;S.sel={g:0,clase:1};alert('Configuración importada.');
+    c.indicadores.forEach(i=>{if(i.roles) i.roles=i.roles.map(renombra)});fixRoles(c);S.config=c;S.sel={g:0,clase:1};alert('Configuración importada.');
   }else if(d.tipo==='valoraciones'&&Array.isArray(d.records)){
     if(d.dev===S.dev) return alert('Ese archivo es de este mismo móvil: no hace falta importarlo.');
     if(JSON.stringify(d.niveles)!==JSON.stringify(C().niveles)) return alert('Los niveles de ese móvil son distintos. No se puede combinar.');
     if((S.imported[d.dev]||0)>d.exportado) return alert('Ya has importado una versión más reciente de ese móvil.');
     // El archivo nuevo sustituye al anterior del mismo móvil: no duplica
+    d.records.forEach(r=>{if(r.rol) r.rol=renombra(r.rol)});
     S.records=S.records.filter(r=>r.dev!==d.dev).concat(d.records);
     (d.indicadores||[]).forEach(i=>{if(!C().indicadores.some(x=>x.id===i.id)) C().indicadores.push(i)});
     S.imported[d.dev]=d.exportado;alert(d.records.length+' valoraciones importadas.');
@@ -341,7 +363,7 @@ async function send(kind,obj){
 }
 function exportExcel(){
   if(!S.records.length) return alert('Todavía no hay valoraciones.');
-  const pend=Object.keys(S.draft||{}).length;
+  const pend=Object.values(S.draft||{}).filter(d=>d.nivel||d.obs).length;
   if(pend&&!confirm(`Hay ${pend} valoraciones marcadas sin "Aceptar" que no saldrán en el Excel. ¿Descargar igualmente?`)) return;
   download(buildWorkbook(S.config,S.records),`evaluacion_${stamp()}.xlsx`);
 }

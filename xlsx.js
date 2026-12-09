@@ -58,11 +58,15 @@ function buildWorkbook(config, records){
   const h1=['Curso','Grupo','Alumno'].map(t=>head(t)), h2=[head(''),head(''),head('')], merges=['A1:A2','B1:B2','C1:C2'];
   const subs=[`Promedio\n(sobre ${N})`,'Nº eval.','Nivel promedio','Último nivel'];
   const wLevel=fit(...config.niveles,'Nivel promedio');
-  inds.forEach((ind,k)=>{
-    const s=3+k*4, fill=pal(ind.cr)[0];
-    h1.push(head(`CE ${ind.cr} · ${ind.id}`,fill,true),head('',fill),head('',fill),head('',fill));
+  let c0=3;
+  inds.forEach(ind=>{
+    const rl=ind.roles||[], w=4+rl.length*2, fill=pal(ind.cr)[0];
+    h1.push(head(`CE ${ind.cr} · ${ind.id}`,fill,true));
+    for(let j=1;j<w;j++) h1.push(head('',fill));
     subs.forEach((t,j)=>h2.push(head(t,fill,j===0)));
-    merges.push(`${col(s)}1:${col(s+3)}1`);
+    rl.forEach(r=>h2.push(head(`${r}\n(prom. sobre ${N})`,fill),head(`Nº eval.\n${r}`,fill)));
+    merges.push(`${col(c0)}1:${col(c0+w-1)}1`);
+    c0+=w;
   });
   const tot=[h1,h2];
   list.forEach(([g,a])=>{
@@ -75,15 +79,19 @@ function buildWorkbook(config, records){
         cell(rs.length||'',{fill,center:true}),
         cell(rs.length?nivel(Math.round(avg)):'',{fill,center:true}),
         cell(rs.length?nivel(rs[rs.length-1].nivel):'',{fill,center:true}));
+      (ind.roles||[]).forEach(ro=>{
+        const rr=rs.filter(r=>r.rol===ro);
+        row.push(cell(rr.length?rr.reduce((s,r)=>s+r.nivel,0)/rr.length:'',{fill,center:true,dec:true}),cell(rr.length||'',{fill,center:true}));
+      });
     });
     tot.push(row);
   });
   const totW=[fit('Curso',...list.map(p=>parts(p[0])[0])),fit('Grupo'),fit('Alumno',...list.map(p=>p[1]))]
-    .concat(inds.flatMap(()=>[fit('Promedio'),fit('Nº eval.'),wLevel,wLevel]));
+    .concat(inds.flatMap(ind=>[fit('Promedio'),fit('Nº eval.'),wLevel,wLevel,...(ind.roles||[]).flatMap(r=>[fit(r,'(prom. sobre 3)'),fit(r,'Nº eval.')])]));
 
   // ---- Registros ----
   const sorted=[...records].sort((a,b)=>cmp(a.grupo,b.grupo)||a.clase-b.clase||cmp(a.alumno,b.alumno)||cmp(a.ind,b.ind)||a.ts-b.ts);
-  const titles=['Curso','Grupo','Clase','Alumno','Criterio','Indicador','Valoración','Valor','Observación','Fecha'];
+  const titles=['Curso','Grupo','Clase','Alumno','Criterio','Indicador','Rol','Valoración','Valor','Observación','Fecha'];
   const longest=Math.max(0,...records.map(r=>len(r.obs||'')));
   const wObs=Math.min(70,Math.max(30,Math.ceil(longest*1.1/3)+2));   // como mucho 3 líneas
   const regHeights={0:20};
@@ -92,11 +100,11 @@ function buildWorkbook(config, records){
     const lines=Math.min(3,Math.max(1,Math.ceil(len(r.obs||'')*1.1/(wObs-2))));
     if(lines>1) regHeights[i+1]=lines*15;
     const [curso,letra]=parts(r.grupo), c=(v,o={})=>cell(v,{fill,...o});
-    return [c(curso),c(letra,{center:true}),c(r.clase,{center:true}),c(r.alumno),c(cr?'CE '+cr:'',{center:true}),c(r.ind,{center:true}),
+    return [c(curso),c(letra,{center:true}),c(r.clase,{center:true}),c(r.alumno),c(cr?'CE '+cr:'',{center:true}),c(r.ind,{center:true}),c(r.rol||'',{center:true}),
       c(nivel(r.nivel)),c(r.nivel||'',{center:true}),c(r.obs||'',{wrap:true}),c(new Date(r.ts).toLocaleDateString('es-ES'),{center:true})];
   }));
   const regW=[fit('Curso',...sorted.map(r=>parts(r.grupo)[0])),fit('Grupo'),fit('Clase'),fit('Alumno',...list.map(p=>p[1])),
-    fit('Criterio',...crs.map(c=>'CE '+c)),fit('Indicador'),fit('Valoración',...config.niveles),fit('Valor'),wObs,fit('00/00/0000')];
+    fit('Criterio',...crs.map(c=>'CE '+c)),fit('Indicador'),fit('Rol',...inds.flatMap(i=>i.roles||[])),fit('Valoración',...config.niveles),fit('Valor'),wObs,fit('00/00/0000')];
 
   // ---- Leyenda ----
   const legend=[['Criterio','Indicador','Descripción','Instrumento'].map(t=>head(t))]
