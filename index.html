@@ -39,8 +39,8 @@ nav button.on{color:#1f5c4a;font-weight:700;box-shadow:inset 0 3px #1f5c4a}
 .levels button.on{color:#fff;border-color:transparent;font-weight:700}
 .muted{color:#65736d;font-size:14px}
 ul{list-style:none;padding:0;margin:8px 0 0}
-li{display:flex;gap:6px;align-items:center;padding:5px 0;border-top:1px solid #eef1f0}
-li span{flex:1}
+li{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:5px 0;border-top:1px solid #eef1f0}
+li span{flex:1 1 100%}
 li button{padding:6px 10px;font-size:13px}
 details{border-top:1px solid #eef1f0;padding:4px 0}
 summary{padding:11px 0;font-weight:600;cursor:pointer}
@@ -62,7 +62,7 @@ summary{padding:11px 0;font-weight:600;cursor:pointer}
 </style>
 </head>
 <body>
-<header><h1 id="title">Evaluación SdA <small>v12</small></h1><small id="sub"></small></header>
+<header><h1 id="title">Evaluación SdA <small>v13</small></h1><small id="sub"></small></header>
 <main id="app"></main>
 <nav>
   <button data-view="home">Evaluar</button>
@@ -75,8 +75,8 @@ const KEY='evalsda-v2';
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const CATALOGO=[
   {id:'I1',cr:'2.1',texto:'Introduce mejoras en sus actuaciones motrices a partir de la autoevaluación y coevaluación.',instr:'Por definir'},
-  {id:'I2',cr:'2.3',texto:'Ajusta su postura, equilibrio y orientación corporal a las demandas de las diferentes situaciones motrices.',instr:'Observación'},
-  {id:'I3',cr:'2.3',texto:'Coordina sus desplazamientos con los de su compañero, adaptándose a diferentes ritmos y formas de desplazamiento.',instr:'Observación'},
+  {id:'I2',cr:'2.3',texto:'Mantiene el equilibrio durante la carrera. Se sitúa lateralmente respecto a su compañero. Mantiene la trayectoria del desplazamiento.',instr:'Observación'},
+  {id:'I3',cr:'2.3',texto:'Adapta el ritmo de carrera. Sincroniza los movimientos con su compañero. Utiliza el elemento de unión sin dar tirones.',instr:'Observación'},
   {id:'I4',cr:'3.3',texto:'Desempeña las funciones y responsabilidades correspondientes a los diferentes roles asignados durante las situaciones motrices.',instr:'Observación y Oral',roles:['Guía','Discapacidad']},
   {id:'I5',cr:'3.3',texto:'Acuerda y aplica estrategias de comunicación y cooperación que facilitan la resolución de las situaciones motrices.',instr:'Escrito'},
   {id:'I6',cr:'3.4',texto:'Escucha las propuestas de sus compañeros/pareja y utiliza el diálogo para alcanzar un acuerdo ante los problemas en las actividades.',instr:'Por definir'},
@@ -86,7 +86,7 @@ const CATALOGO=[
   {id:'I10',cr:'4.2',texto:'Identifica estereotipos de género o de capacidad asociados a las modalidades trabajadas y argumenta por qué no se sostienen.',instr:'Por definir'}
 ];
 const DEFAULTS={
-  cat:5,
+  cat:6,
   dev:uid(),
   config:{numClases:24,
     niveles:['No conseguido todavía','En proceso','Conseguido'],
@@ -98,18 +98,20 @@ let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S) S=DEFAULTS;
 // Añade los indicadores nuevos a una app que ya tenía datos guardados
+const NUEVOS={I2:{viejo:'Ajusta su postura, equilibrio y orientación corporal a las demandas de las diferentes situaciones motrices.',nuevo:'Mantiene el equilibrio durante la carrera. Se sitúa lateralmente respecto a su compañero. Mantiene la trayectoria del desplazamiento.'},I3:{viejo:'Coordina sus desplazamientos con los de su compañero, adaptándose a diferentes ritmos y formas de desplazamiento.',nuevo:'Adapta el ritmo de carrera. Sincroniza los movimientos con su compañero. Utiliza el elemento de unión sin dar tirones.'}};
+const fixTextos=()=>S.config.indicadores.forEach(i=>{const n=NUEVOS[i.id];if(n&&i.texto===n.viejo) i.texto=n.nuevo});
 const fixRoles=c=>c.indicadores.forEach(i=>{if(i.id==='I4'&&i.roles===undefined) i.roles=['Guía','Discapacidad']});
 // Renombra el rol «Ayuda» (primera versión) a «Guía»
 const renombra=x=>x==='Ayuda'?'Guía':x;
 const fixAyuda=()=>{S.config.indicadores.forEach(i=>{if(i.roles) i.roles=i.roles.map(renombra)});
   S.records.forEach(r=>{if(r.rol) r.rol=renombra(r.rol)});
   Object.keys(S.rolDef||{}).forEach(k=>S.rolDef[k]=renombra(S.rolDef[k]))};
-if(S.cat!==5){
+if(S.cat!==6){
   const L=S.config.indicadores;
   CATALOGO.forEach(x=>{if(!L.some(i=>i.id===x.id)) L.push({...x})});
   L.sort((a,b)=>a.cr.localeCompare(b.cr,'es',{numeric:true})||a.id.localeCompare(b.id,'es',{numeric:true}));
-  fixRoles(S.config);fixAyuda();
-  S.cat=5;
+  fixRoles(S.config);fixAyuda();fixTextos();
+  S.cat=6;
 }
 let view='home', tab=0, picked=new Set(), openCr=new Set(), bulkObs='', bulkRol='';
 function save(){
@@ -255,7 +257,7 @@ function setup(){
   <div class="card"><h2>Número de clases de la SdA</h2>
     <input id="num" type="number" min="1" max="200" value="${C().numClases}" aria-label="Número de clases"></div>
   <div class="card"><h2>Indicadores</h2>
-    <ul>${C().indicadores.map((i,k)=>`<li><span><b>${esc(i.id)}</b> ${esc(i.texto)}${i.roles&&i.roles.length?`<br><small class="muted">Roles: ${esc(i.roles.join(', '))}</small>`:''}</span><button data-ro="${k}">Roles</button><button data-di="${k}">Quitar</button></li>`).join('')}</ul>
+    <ul>${C().indicadores.map((i,k)=>`<li><span><b>${esc(i.id)}</b> ${esc(i.texto)}${i.roles&&i.roles.length?`<br><small class="muted">Roles: ${esc(i.roles.join(', '))}</small>`:''}</span><button data-ed2="${k}">Editar texto</button><button data-ro="${k}">Roles</button><button data-di="${k}">Quitar</button></li>`).join('')}</ul>
     <label>Nuevo indicador (con el mismo número de criterio se agrupan)</label>
     <div class="row"><input id="iid" placeholder="Código (I6)"><input id="icr" placeholder="Criterio (2.3)"></div>
     <label for="itx">Descripción</label><textarea id="itx"></textarea>
@@ -277,6 +279,8 @@ function setup(){
   app.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
     if(!confirm('¿Quitar de la lista? Sus valoraciones ya guardadas seguirán saliendo en el Excel.')) return;
     g.alumnos.splice(+b.dataset.del,1);save();render()});
+  app.querySelectorAll('[data-ed2]').forEach(b=>b.onclick=()=>{const i=C().indicadores[+b.dataset.ed2];
+    const t=prompt('Texto de '+i.id,i.texto);if(t===null||!t.trim()) return;i.texto=t.trim();save();render()});
   app.querySelectorAll('[data-ro]').forEach(b=>b.onclick=()=>{const i=C().indicadores[+b.dataset.ro];
     const t=prompt('Roles de '+i.id+', separados por comas (vacío = sin roles)',(i.roles||[]).join(', '));
     if(t===null) return; i.roles=t.split(',').map(x=>x.trim()).filter(Boolean);save();render()});
