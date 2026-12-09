@@ -14,7 +14,7 @@ body{margin:0;font-family:system-ui,sans-serif;background:#f3f5f4;color:#17211d;
 header{position:sticky;top:0;z-index:2;background:#1f5c4a;color:#fff;padding:12px 16px;padding-top:calc(12px + env(safe-area-inset-top))}
 header h1{margin:0;font-size:18px}
 header small{opacity:.85}
-main{max-width:600px;margin:0 auto;padding:12px 12px 90px}
+main{max-width:600px;margin:0 auto;padding:12px 42px 90px 12px}
 .card{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px #0001}
 h2{font-size:16px;margin:0 0 10px}
 label{display:block;font-size:13px;color:#51615a;margin:8px 0 4px}
@@ -53,10 +53,13 @@ summary{padding:11px 0;font-weight:600;cursor:pointer}
 .card.sel{outline:3px solid #1f5c4a}
 .saved{display:flex;gap:8px;justify-content:space-between;align-items:center;color:#1f7a34;font-weight:700;font-size:14px;margin-top:6px;border-top:1px solid #eef1f0}
 .saved .link{flex:0 0 auto;color:#8a2020;font-weight:400}
+.az{position:fixed;right:0;top:calc(96px + env(safe-area-inset-top));bottom:calc(60px + env(safe-area-inset-bottom));width:30px;display:flex;flex-direction:column;justify-content:space-around;align-items:center;background:#ffffffd9;border-radius:12px 0 0 12px;box-shadow:-1px 0 4px #0002;z-index:1;touch-action:none;user-select:none}
+.az span{font-size:12px;font-weight:700;color:#1f5c4a;padding:1px 6px}
+.az .on{background:#1f5c4a;color:#fff;border-radius:6px}
 </style>
 </head>
 <body>
-<header><h1 id="title">Evaluación SdA <small>v9</small></h1><small id="sub"></small></header>
+<header><h1 id="title">Evaluación SdA <small>v10</small></h1><small id="sub"></small></header>
 <main id="app"></main>
 <nav>
   <button data-view="home">Evaluar</button>
@@ -173,11 +176,15 @@ function evaluate(){
   };
   const done=g.alumnos.filter(a=>mine(a).some(r=>r.nivel)).length;
   const all=picked.size===g.alumnos.length;
+  const first=a=>(a.trim()[0]||'#').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+  const order=g.alumnos.map((a,k)=>k).sort((x,y)=>g.alumnos[x].localeCompare(g.alumnos[y],'es'));
+  const letters=[...new Set(order.map(k=>first(g.alumnos[k])))];
+  const seen=new Set();
   app.innerHTML=`<div class="tabs">${inds.map((i,k)=>`<button class="${k===tab?'on':''}" data-t="${k}">CE ${esc(i.cr)} · ${esc(i.id)}</button>`).join('')}</div>
     <div class="card"><b>CE ${esc(ind.cr)} · ${esc(ind.id)}</b> ${esc(ind.texto)}<div class="muted">${esc(ind.instr)} · ${done}/${g.alumnos.length} evaluados</div>
     <div class="muted">Registros: total SdA (esta clase): último</div>
     <button class="wide" id="all">${all?'Quitar selección':'Seleccionar toda la clase'}</button></div>
-    ${g.alumnos.map((a,k)=>{const d=S.draft[key(a)], list=sda(a), hoy=list.filter(r=>r.clase===S.sel.clase).length, last=list[list.length-1];return `<div class="card ${picked.has(a)?'sel':''}">
+    ${order.map(k=>{const a=g.alumnos[k];const L=first(a), anchor=seen.has(L)?'':(seen.add(L),` id="L-${L}"`);const d=S.draft[key(a)], list=sda(a), hoy=list.filter(r=>r.clase===S.sel.clase).length, last=list[list.length-1];return `<div class="card ${picked.has(a)?'sel':''}"${anchor}>
       <label class="who"><input type="checkbox" data-p="${k}" ${picked.has(a)?'checked':''}>${esc(a)}</label>
       <div class="levels">${C().niveles.map((l,j)=>
       `<button data-a="${k}" data-l="${j+1}" class="${d?.nivel===j+1?'on':''}" style="${d?.nivel===j+1?'background:'+color(j,n):''}" aria-pressed="${d?.nivel===j+1}">${esc(l)}</button>`).join('')}</div>
@@ -189,7 +196,19 @@ function evaluate(){
     ${picked.size>1?`<div style="height:190px"></div><div class="bulk"><div><b>${picked.size} seleccionados</b> · registrar a todos:
       <div class="levels">${C().niveles.map((l,j)=>`<button data-b="${j+1}" class="on" style="background:${color(j,n)}">${esc(l)}</button>`).join('')}</div>
       <button class="link" id="bobs">${bulkObs?'📝 '+esc(bulkObs):'Añadir observación a los seleccionados'}</button></div></div>`
-      :picked.size===1&&g.alumnos.length>1?'<p class="muted">Marca otra casilla para registrar el mismo nivel a varios a la vez.</p>':''}`;
+      :''}
+    ${g.alumnos.length>1?`<div class="az" id="az">${letters.map(l=>`<span data-l="${l}">${l}</span>`).join('')}</div>`:''}
+    ${picked.size>1?'':picked.size===1&&g.alumnos.length>1?'<p class="muted">Marca otra casilla para registrar el mismo nivel a varios a la vez.</p>':''}`;
+  const az=$('#az');
+  if(az){
+    const jump=e=>{const t=e.touches?e.touches[0]:e, el=document.elementFromPoint(t.clientX,t.clientY);
+      if(el&&el.dataset&&el.dataset.l){const c=document.getElementById('L-'+el.dataset.l);
+        if(c) scrollTo({top:c.getBoundingClientRect().top+scrollY-120});
+        az.querySelectorAll('.on').forEach(x=>x.classList.remove('on'));el.classList.add('on')}};
+    az.addEventListener('touchstart',e=>{e.preventDefault();jump(e)},{passive:false});
+    az.addEventListener('touchmove',e=>{e.preventDefault();jump(e)},{passive:false});
+    az.addEventListener('click',jump);
+  }
   const redraw=()=>{save();render()};
   const each=(sel,fn)=>app.querySelectorAll(sel).forEach(el=>el.onclick=()=>fn(el,g.alumnos[+(el.dataset.a??el.dataset.o??el.dataset.ok??el.dataset.x)]));
   each('[data-t]',b=>{tab=+b.dataset.t;picked.clear();bulkObs='';render();scrollTo(0,0)});
