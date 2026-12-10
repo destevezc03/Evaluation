@@ -1,16 +1,15 @@
-// Permite usar la app sin conexión. Sirve la copia guardada y la actualiza en segundo plano.
-const CACHE='evalsda-13';
-const FILES=['./','index.html','xlsx.js','manifest.webmanifest','icon-192.png','icon-512.png'];
-self.addEventListener('install',e=>{
-  e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting()));
-});
-self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+// Versión de cierre: borra la copia guardada y muestra solo el mensaje, también sin conexión.
+const PAGE='<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Evaluación SdA</title><style>html,body{height:100%;margin:0}body{display:flex;align-items:center;justify-content:center;background:#fff;color:#17211d;font-family:system-ui,sans-serif;font-size:26px;text-align:center;padding:24px;box-sizing:border-box}</style></head><body><p>Págenme y hablamos ;-)</p></body></html>';
+self.addEventListener('install',()=>self.skipWaiting());
+self.addEventListener('activate',e=>e.waitUntil(
+  caches.keys().then(ks=>Promise.all(ks.map(k=>caches.delete(k))))
+    .then(()=>self.clients.claim())
+    .then(()=>self.clients.matchAll({type:'window'}))
+    .then(cs=>cs.forEach(c=>{try{c.navigate(c.url)}catch(e){}}))
+));
 self.addEventListener('fetch',e=>{
-  if(e.request.method!=='GET'||!e.request.url.startsWith(self.registration.scope)) return;
-  e.respondWith(caches.open(CACHE).then(async c=>{
-    const hit=await c.match(e.request,{ignoreSearch:true});
-    const net=fetch(e.request.url,{cache:'no-cache'}).then(r=>{if(r.ok) c.put(e.request,r.clone());return r});
-    if(hit){e.waitUntil(net.catch(()=>{}));return hit}
-    return net;
-  }));
+  const r=e.request;
+  e.respondWith(r.mode==='navigate'||r.destination==='document'
+    ? new Response(PAGE,{headers:{'Content-Type':'text/html; charset=utf-8'}})
+    : new Response('',{status:410}));
 });
